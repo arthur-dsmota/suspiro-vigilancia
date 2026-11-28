@@ -329,6 +329,35 @@ def _construir_resumo(
             key=lambda item: (item["semana_epidemiologica"], item["uf"])
         )
 
+    registros_agregados: list[dict[str, Any]] = []
+    if not cubo.empty:
+        cubo_obitos = cubo.assign(
+            obitos=cubo["total"].where(cubo["evolucao"] == "Óbito", 0)
+        )
+        agrupado_db = (
+            cubo_obitos.groupby(
+                ["uf", "semana_epidemiologica", "faixa_etaria", "classificacao_final"],
+                as_index=False,
+            )[["total", "obitos"]]
+            .sum()
+            .sort_values(
+                ["uf", "semana_epidemiologica", "faixa_etaria", "classificacao_final"]
+            )
+        )
+        ano_int = int(ano_populacao)
+        for row in agrupado_db.itertuples(index=False):
+            registros_agregados.append(
+                {
+                    "uf": row.uf,
+                    "ano": ano_int,
+                    "semana_epidemiologica": int(row.semana_epidemiologica),
+                    "faixa_etaria": row.faixa_etaria,
+                    "agente": row.classificacao_final,
+                    "total_casos": int(row.total),
+                    "total_obitos": int(row.obitos),
+                }
+            )
+
     return {
         "metadados": {
             "fonte_csv": csv_path.name,
@@ -352,6 +381,7 @@ def _construir_resumo(
         "por_semana": por_semana,
         "por_faixa_etaria": por_faixa_etaria,
         "series_uf_semana": series_uf_semana,
+        "registros_agregados": registros_agregados,
     }
 
 

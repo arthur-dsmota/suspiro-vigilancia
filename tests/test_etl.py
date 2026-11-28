@@ -6,7 +6,8 @@ import csv
 import json
 from pathlib import Path
 
-from etl.processar_srag import processar_srag
+from etl.popular_banco import calcular_historico_sazonal, preparar_dados_estados
+from etl.processar_srag import carregar_populacao_ibge, processar_srag
 
 RAIZ = Path(__file__).resolve().parent.parent
 IBGE_JSON = RAIZ / "populacao_ibge.json"
@@ -150,3 +151,29 @@ def test_processar_srag_agregacao_e_lgpd(tmp_path: Path) -> None:
     assert semanas[1]["por_classificacao"]["VSR"] == 2
     assert semanas[1]["por_classificacao"]["Influenza"] == 1
     assert semanas[52]["total_casos"] == 1
+
+    # Validação dos registros detalhados para carga relacional
+    registros = resumo["registros_agregados"]
+    assert sum(r["total_casos"] for r in registros) == 10
+    assert sum(r["total_obitos"] for r in registros) == 2
+    assert all(r["ano"] == 2024 for r in registros)
+
+
+def test_preparar_dados_banco() -> None:
+    populacao_uf = carregar_populacao_ibge(IBGE_JSON, ano_referencia="2024")
+    estados = preparar_dados_estados(populacao_uf)
+    assert len(estados) == 27
+    sp = next(item for item in estados if item[0] == "SP")
+    assert sp == ("SP", "São Paulo", 45973194, 2024, "IBGE SIDRA Agregado 6579")
+
+    series = [
+        {"uf": "SP", "semana_epidemiologica": 1, "total_casos": 10},
+        {"uf": "SP", "semana_epidemiologica": 2, "total_casos": 20},
+        {"uf": "SP", "semana_epidemiologica": 3, "total_casos": 30},
+    ]
+    historico = calcular_historico_sazonal(series)
+    assert len(historico) == 3
+    assert historico[0][:3] == ("SP", 1, 15.0)
+    assert historico[1][:3] == ("SP", 2, 20.0)
+    assert historico[2][:3] == ("SP", 3, 25.0)
+    assert all(item[3] >= item[2] for item in historico)
