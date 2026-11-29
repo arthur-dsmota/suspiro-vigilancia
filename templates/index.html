@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SUSpiro Vigilância — Tabela SRAG por UF</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #f8fafc;
+      color: #0f172a;
+      line-height: 1.5;
+    }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 24px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+    }
+    .subtitulo {
+      margin: 0 0 20px;
+      color: #475569;
+      font-size: 0.95rem;
+    }
+    .resumo {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 12px;
+      background: #f8fafc;
+    }
+    .card-label {
+      display: block;
+      font-size: 0.8rem;
+      color: #475569;
+    }
+    .card-valor {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    form.filtros {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: end;
+      margin-bottom: 20px;
+      padding: 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #f8fafc;
+    }
+    .campo {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    input, select, button, a.btn-secundario {
+      padding: 6px 10px;
+      font-size: 0.95rem;
+      border: 1px solid #94a3b8;
+      border-radius: 4px;
+      background: #ffffff;
+      color: #0f172a;
+      text-decoration: none;
+    }
+    button {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+      cursor: pointer;
+    }
+    .alerta-erro {
+      padding: 12px;
+      margin-bottom: 16px;
+      border: 1px solid #dc2626;
+      background: #fef2f2;
+      color: #991b1b;
+      border-radius: 6px;
+    }
+    .tabela-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+    caption {
+      text-align: left;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: #334155;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+    }
+    td.num, th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    tbody tr:nth-child(even) {
+      background: #f8fafc;
+    }
+    footer {
+      margin-top: 16px;
+      font-size: 0.85rem;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SUSpiro Vigilância — Monitoramento de SRAG</h1>
+    <p class="subtitulo">
+      Primeira fatia (tabela crua): dados agregados do OpenDataSUS cruzados com população IBGE no PostgreSQL.
+    </p>
+
+    {% if erro %}
+      <div class="alerta-erro" role="alert">{{ erro }}</div>
+    {% endif %}
+
+    <section class="resumo" aria-label="Resumo geral">
+      <div class="card">
+        <span class="card-label">Estados exibidos</span>
+        <strong class="card-valor">{{ dados.resumo_geral.total_estados }}</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Total de casos</span>
+        <strong class="card-valor">{{ dados.resumo_geral.total_casos }}</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Total de óbitos</span>
+        <strong class="card-valor">{{ dados.resumo_geral.total_obitos }}</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Incidência / 100 mil hab.</span>
+        <strong class="card-valor">{{ "%.2f"|format(dados.resumo_geral.taxa_incidencia_100k) }}</strong>
+      </div>
+      <div class="card">
+        <span class="card-label">Letalidade (%)</span>
+        <strong class="card-valor">{{ "%.2f"|format(dados.resumo_geral.taxa_letalidade_pct) }}%</strong>
+      </div>
+    </section>
+
+    <form class="filtros" method="get" action="/">
+      <div class="campo">
+        <label for="filtro-uf">UF (ex.: SP, RJ)</label>
+        <input
+          id="filtro-uf"
+          name="uf"
+          type="text"
+          maxlength="2"
+          placeholder="Todas"
+          value="{{ dados.filtros.uf or '' }}"
+        >
+      </div>
+      <div class="campo">
+        <label for="filtro-agente">Agente etiológico</label>
+        <select id="filtro-agente" name="agente">
+          <option value="">Todos</option>
+          {% for ag in dados.agentes %}
+            <option value="{{ ag }}" {% if dados.filtros.agente == ag %}selected{% endif %}>
+              {{ ag }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit">Filtrar</button>
+      <a class="btn-secundario" href="/">Limpar</a>
+      <a class="btn-secundario" href="/api/estados">Ver JSON (/api/estados)</a>
+    </form>
+
+    <div class="tabela-wrap">
+      <table>
+        <caption>Notificações agregadas de SRAG por Unidade da Federação</caption>
+        <thead>
+          <tr>
+            <th scope="col">UF</th>
+            <th scope="col">Estado</th>
+            <th scope="col" class="num">Ano Ref. IBGE</th>
+            <th scope="col" class="num">População IBGE</th>
+            <th scope="col" class="num">Total de Casos</th>
+            <th scope="col" class="num">Total de Óbitos</th>
+            <th scope="col" class="num">Incidência / 100 mil</th>
+            <th scope="col" class="num">Letalidade (%)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if dados.estados %}
+            {% for item in dados.estados %}
+              <tr>
+                <td>{{ item.uf }}</td>
+                <td>{{ item.nome }}</td>
+                <td class="num">{{ item.ano_referencia }}</td>
+                <td class="num">{{ item.populacao }}</td>
+                <td class="num">{{ item.total_casos }}</td>
+                <td class="num">{{ item.total_obitos }}</td>
+                <td class="num">{{ "%.2f"|format(item.taxa_incidencia_100k) }}</td>
+                <td class="num">{{ "%.2f"|format(item.taxa_letalidade_pct) }}%</td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="8">Nenhum registro encontrado para os filtros informados.</td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <footer>
+      Fontes: OpenDataSUS (SRAG) e IBGE SIDRA (Agregado 6579). Consultas servidas via servidor Flask sem exposição de credenciais.
+    </footer>
+  </main>
+</body>
+</html>
