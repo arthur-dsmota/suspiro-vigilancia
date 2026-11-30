@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -73,9 +75,9 @@ MAPA_EVOLUCAO = {
 
 def carregar_populacao_ibge(
     ibge_json_path: str | Path,
-    ano_referencia: str = "2024",
+    ano_referencia: str | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Carrega estimativas populacionais por UF a partir do JSON da API SIDRA/IBGE."""
+    """Carrega estimativas populacionais (incluindo série completa) por UF do JSON do IBGE."""
     caminho = Path(ibge_json_path)
     with caminho.open("r", encoding="utf-8") as fh:
         payload = json.load(fh)
@@ -90,23 +92,37 @@ def carregar_populacao_ibge(
         if not uf:
             continue
 
-        serie_anos = item.get("serie", {})
-        if ano_referencia in serie_anos:
-            ano_usado = ano_referencia
-        elif serie_anos:
-            ano_usado = sorted(serie_anos.keys())[-1]
-        else:
+        serie_bruta = item.get("serie", {})
+        if not serie_bruta:
             continue
+
+        serie_completa = {str(k): int(v) for k, v in sorted(serie_bruta.items())}
+        if ano_referencia is not None and str(ano_referencia) in serie_completa:
+            ano_usado = str(ano_referencia)
+        else:
+            ano_usado = sorted(serie_completa.keys())[-1]
 
         populacao_por_uf[uf] = {
             "codigo_ibge": codigo_ibge,
             "uf": uf,
             "nome": localidade["nome"],
             "ano_populacao": ano_usado,
-            "populacao": int(serie_anos[ano_usado]),
+            "populacao": serie_completa[ano_usado],
+            "series": serie_completa,
         }
 
     return populacao_por_uf
+
+
+def carregar_series_populacao_ibge(
+    ibge_json_path: str | Path,
+) -> dict[str, dict[int, int]]:
+    """Retorna mapa {uf: {ano_int: populacao_int}} com todos os anos do JSON do IBGE."""
+    populacao_uf = carregar_populacao_ibge(ibge_json_path)
+    return {
+        uf: {int(ano): int(pop) for ano, pop in info["series"].items()}
+        for uf, info in populacao_uf.items()
+    }
 
 
 def _normalizar_codigo(series: pd.Series) -> pd.Series:
@@ -169,7 +185,9 @@ def _classificar_evolucao(series: pd.Series) -> pd.Series:
     return cod.map(MAPA_EVOLUCAO).fillna("Ignorado")
 
 
-def _transformar_bloco(chunk: pd.DataFrame, ufs_validas: set[str]) -> tuple[pd.DataFrame, int]:
+def _transformar_bloco(
+    chunk: pd.DataFrame, ufs_validas: set[str], ano_registro: int
+) -> tuple[pd.DataFrame, int]:
     """Filtra registros válidos e retorna o cubo agregado de um bloco."""
     total_lidos = len(chunk)
 
@@ -189,6 +207,7 @@ def _transformar_bloco(chunk: pd.DataFrame, ufs_validas: set[str]) -> tuple[pd.D
     filtrado = chunk.loc[mascara_valida].copy()
     transformado = pd.DataFrame(
         {
+            "ano": ano_registro,
             "semana_epidemiologica": sem_num.loc[mascara_valida].astype(int),
             "uf": uf.loc[mascara_valida],
             "faixa_etaria": _calcular_faixa_etaria(
@@ -202,6 +221,7 @@ def _transformar_bloco(chunk: pd.DataFrame, ufs_validas: set[str]) -> tuple[pd.D
     agregado = (
         transformado.groupby(
             [
+                "ano",
                 "semana_epidemiologica",
                 "uf",
                 "faixa_etaria",
@@ -227,7 +247,7 @@ def _contagem_por_categoria(
 def _construir_resumo(
     cubo: pd.DataFrame,
     populacao_uf: dict[str, dict[str, Any]],
-    csv_path: Path,
+    csv_files: list[Path],
     ibge_json_path: Path,
     colunas_lidas: list[str],
     chunksize: int,
@@ -266,7 +286,9 @@ def _construir_resumo(
             "uf": uf,
             "nome": info_ibge["nome"],
             "codigo_ibge": info_ibge["codigo_ibge"],
+            "ano_populacao": int(info_ibge["ano_populacao"]),
             "populacao": pop,
+            "populacao_por_ano": info_ibge["series"],
             "total_casos": casos_uf,
             "total_obitos": evol_uf["Óbito"],
             "taxa_incidencia_100k": incidencia,
@@ -311,9 +333,12 @@ def _construir_resumo(
 
     series_uf_semana: list[dict[str, Any]] = []
     if not cubo.empty:
-        for (semana, uf), df_grupo in cubo.groupby(["semana_epidemiologica", "uf"]):
+        for (ano_val, semana, uf), df_grupo in cubo.groupby(
+            ["ano", "semana_epidemiologica", "uf"]
+        ):
             series_uf_semana.append(
                 {
+                    "ano": int(ano_val),
                     "semana_epidemiologica": int(semana),
                     "uf": uf,
                     "total_casos": int(df_grupo["total"].sum()),
@@ -326,7 +351,7 @@ def _construir_resumo(
                 }
             )
         series_uf_semana.sort(
-            key=lambda item: (item["semana_epidemiologica"], item["uf"])
+            key=lambda item: (item["ano"], item["semana_epidemiologica"], item["uf"])
         )
 
     registros_agregados: list[dict[str, Any]] = []
@@ -336,20 +361,19 @@ def _construir_resumo(
         )
         agrupado_db = (
             cubo_obitos.groupby(
-                ["uf", "semana_epidemiologica", "faixa_etaria", "classificacao_final"],
+                ["uf", "ano", "semana_epidemiologica", "faixa_etaria", "classificacao_final"],
                 as_index=False,
             )[["total", "obitos"]]
             .sum()
             .sort_values(
-                ["uf", "semana_epidemiologica", "faixa_etaria", "classificacao_final"]
+                ["ano", "uf", "semana_epidemiologica", "faixa_etaria", "classificacao_final"]
             )
         )
-        ano_int = int(ano_populacao)
         for row in agrupado_db.itertuples(index=False):
             registros_agregados.append(
                 {
                     "uf": row.uf,
-                    "ano": ano_int,
+                    "ano": int(row.ano),
                     "semana_epidemiologica": int(row.semana_epidemiologica),
                     "faixa_etaria": row.faixa_etaria,
                     "agente": row.classificacao_final,
@@ -358,10 +382,17 @@ def _construir_resumo(
                 }
             )
 
+    anos_processados = (
+        sorted(int(a) for a in cubo["ano"].unique()) if not cubo.empty else []
+    )
+    nomes_csv = [p.name for p in csv_files]
+
     return {
         "metadados": {
-            "fonte_csv": csv_path.name,
+            "fonte_csv": ", ".join(nomes_csv),
+            "fontes_csv": nomes_csv,
             "fonte_ibge": ibge_json_path.name,
+            "anos_processados": anos_processados,
             "ano_referencia_populacao": ano_populacao,
             "chunksize": chunksize,
             "total_registros_lidos": total_lidos,
@@ -385,51 +416,92 @@ def _construir_resumo(
     }
 
 
+def _extrair_ano_csv(csv_file: Path, fallback_ano: int) -> int:
+    """Infere o ano epidemiológico a partir do nome do arquivo (ex.: INFLUD25 -> 2025)."""
+    match = re.search(r"INFLUD(\d{2})", csv_file.name, re.IGNORECASE)
+    if match:
+        return 2000 + int(match.group(1))
+    return fallback_ano
+
+
+def _resolver_arquivos_csv(
+    csv_path: str | Path | Sequence[str | Path],
+) -> list[Path]:
+    """Resolve arquivo único, diretório ou lista de arquivos CSV para processamento."""
+    if isinstance(csv_path, (str, Path)):
+        caminho = Path(csv_path)
+        if caminho.is_dir():
+            arquivos = sorted(caminho.glob("*.csv"))
+            if not arquivos:
+                raise FileNotFoundError(f"Nenhum arquivo CSV encontrado em {caminho}")
+            return arquivos
+        if not caminho.is_file():
+            raise FileNotFoundError(f"Arquivo CSV não encontrado: {caminho}")
+        return [caminho]
+
+    arquivos = [Path(p) for p in csv_path]
+    if not arquivos:
+        raise FileNotFoundError("Nenhum arquivo CSV informado.")
+    return sorted(arquivos)
+
+
 def processar_srag(
-    csv_path: str | Path,
+    csv_path: str | Path | Sequence[str | Path],
     ibge_json_path: str | Path,
     output_path: str | Path,
     chunksize: int = DEFAULT_CHUNKSIZE,
-    ano_populacao: str = "2024",
+    ano_populacao: str | None = None,
 ) -> dict[str, Any]:
-    """Lê o CSV de SRAG em blocos, aplica anonimização LGPD, agrega e salva o JSON."""
-    csv_file = Path(csv_path)
+    """Lê um ou mais CSVs de SRAG em blocos, aplica anonimização LGPD, agrega e salva o JSON."""
+    csv_files = _resolver_arquivos_csv(csv_path)
     ibge_file = Path(ibge_json_path)
     out_file = Path(output_path)
 
     populacao_uf = carregar_populacao_ibge(ibge_file, ano_referencia=ano_populacao)
     ufs_validas = set(populacao_uf.keys())
-
-    cabecalho = pd.read_csv(csv_file, sep=";", nrows=0, dtype=str).columns.tolist()
-    faltantes = [col for col in COLUNAS_OBRIGATORIAS if col not in cabecalho]
-    if faltantes:
-        raise ValueError(f"Colunas obrigatórias ausentes no CSV: {faltantes}")
-
-    colunas_lidas = [col for col in cabecalho if col in COLUNAS_PERMITIDAS]
+    ano_pop_usado = next(iter(populacao_uf.values()))["ano_populacao"] if populacao_uf else (ano_populacao or "2024")
 
     blocos_agregados: list[pd.DataFrame] = []
+    colunas_lidas_union: list[str] = []
     total_lidos = 0
 
-    leitor = pd.read_csv(
-        csv_file,
-        sep=";",
-        usecols=colunas_lidas,
-        chunksize=chunksize,
-        dtype=str,
-        encoding="utf-8",
-    )
+    for csv_file in csv_files:
+        cabecalho = pd.read_csv(csv_file, sep=";", nrows=0, dtype=str).columns.tolist()
+        faltantes = [col for col in COLUNAS_OBRIGATORIAS if col not in cabecalho]
+        if faltantes:
+            raise ValueError(
+                f"Colunas obrigatórias ausentes no CSV {csv_file.name}: {faltantes}"
+            )
 
-    for chunk in leitor:
-        agregado_bloco, lidos_bloco = _transformar_bloco(chunk, ufs_validas)
-        total_lidos += lidos_bloco
-        if not agregado_bloco.empty:
-            blocos_agregados.append(agregado_bloco)
+        colunas_lidas = [col for col in cabecalho if col in COLUNAS_PERMITIDAS]
+        for col in colunas_lidas:
+            if col not in colunas_lidas_union:
+                colunas_lidas_union.append(col)
+
+        ano_arquivo = _extrair_ano_csv(csv_file, fallback_ano=int(ano_pop_usado))
+        leitor = pd.read_csv(
+            csv_file,
+            sep=";",
+            usecols=colunas_lidas,
+            chunksize=chunksize,
+            dtype=str,
+            encoding="utf-8",
+        )
+
+        for chunk in leitor:
+            agregado_bloco, lidos_bloco = _transformar_bloco(
+                chunk, ufs_validas, ano_registro=ano_arquivo
+            )
+            total_lidos += lidos_bloco
+            if not agregado_bloco.empty:
+                blocos_agregados.append(agregado_bloco)
 
     if blocos_agregados:
         cubo = (
             pd.concat(blocos_agregados, ignore_index=True)
             .groupby(
                 [
+                    "ano",
                     "semana_epidemiologica",
                     "uf",
                     "faixa_etaria",
@@ -443,6 +515,7 @@ def processar_srag(
     else:
         cubo = pd.DataFrame(
             columns=[
+                "ano",
                 "semana_epidemiologica",
                 "uf",
                 "faixa_etaria",
@@ -455,12 +528,12 @@ def processar_srag(
     resumo = _construir_resumo(
         cubo=cubo,
         populacao_uf=populacao_uf,
-        csv_path=csv_file,
+        csv_files=csv_files,
         ibge_json_path=ibge_file,
-        colunas_lidas=colunas_lidas,
+        colunas_lidas=colunas_lidas_union,
         chunksize=chunksize,
         total_lidos=total_lidos,
-        ano_populacao=ano_populacao,
+        ano_populacao=str(ano_pop_usado),
     )
 
     out_file.parent.mkdir(parents=True, exist_ok=True)
@@ -468,14 +541,6 @@ def processar_srag(
         json.dump(resumo, fh, ensure_ascii=False, indent=2)
 
     return resumo
-
-
-def _encontrar_csv_padrao(raw_dir: Path) -> Path:
-    """Localiza o primeiro arquivo CSV dentro da pasta raw/."""
-    csvs = sorted(raw_dir.glob("*.csv"))
-    if not csvs:
-        raise FileNotFoundError(f"Nenhum arquivo CSV encontrado em {raw_dir}")
-    return csvs[0]
 
 
 def main() -> None:
@@ -488,7 +553,7 @@ def main() -> None:
         "--csv",
         type=Path,
         default=None,
-        help="Caminho do arquivo CSV na pasta raw/",
+        help="Caminho de um arquivo CSV ou diretório (padrão: todos os CSVs em raw/)",
     )
     parser.add_argument(
         "--ibge",
@@ -511,15 +576,15 @@ def main() -> None:
     parser.add_argument(
         "--ano",
         type=str,
-        default="2024",
-        help="Ano de referência da população IBGE",
+        default=None,
+        help="Ano de referência da população IBGE (padrão: mais recente disponível)",
     )
 
     args = parser.parse_args()
-    csv_path = args.csv if args.csv is not None else _encontrar_csv_padrao(raiz / "raw")
+    csv_alvo = args.csv if args.csv is not None else (raiz / "raw")
 
     resumo = processar_srag(
-        csv_path=csv_path,
+        csv_path=csv_alvo,
         ibge_json_path=args.ibge,
         output_path=args.output,
         chunksize=args.chunksize,
@@ -528,7 +593,7 @@ def main() -> None:
     meta = resumo["metadados"]
     print(
         f"ETL concluído: {meta['total_registros_validos']}/{meta['total_registros_lidos']} "
-        f"registros agregados em {args.output}"
+        f"registros agregados ({meta['anos_processados']}) em {args.output}"
     )
 
 

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SUSpiro Vigilância — Monitoramento de SRAG</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <style>
     :root {
       color-scheme: light;
@@ -33,7 +34,7 @@
       justify-content: space-between;
       gap: 12px;
       align-items: flex-start;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       border-bottom: 1px solid #e2e8f0;
       padding-bottom: 14px;
     }
@@ -46,6 +47,11 @@
       font-size: 1.15rem;
       color: #0f172a;
     }
+    h3 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      color: #1e293b;
+    }
     .subtitulo {
       margin: 0;
       color: #475569;
@@ -53,12 +59,38 @@
     }
     .badge-escopo {
       display: inline-block;
-      padding: 4px 10px;
+      padding: 5px 12px;
       border-radius: 999px;
       background: #e2e8f0;
       color: #1e293b;
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 600;
+    }
+    /* Navegação por Abas */
+    nav.abas {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 10px;
+    }
+    .btn-aba {
+      padding: 8px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      color: #334155;
+      cursor: pointer;
+    }
+    .btn-aba[aria-selected="true"] {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .aba-conteudo[hidden] {
+      display: none;
     }
     .resumo {
       display: grid;
@@ -96,14 +128,14 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
-      min-width: 180px;
+      min-width: 170px;
     }
     label {
       font-size: 0.85rem;
       font-weight: 600;
     }
-    select, button, a.btn-secundario {
-      padding: 7px 10px;
+    select, button.btn-primario, a.btn-secundario {
+      padding: 7px 12px;
       font-size: 0.92rem;
       border: 1px solid #94a3b8;
       border-radius: 4px;
@@ -111,17 +143,11 @@
       color: #0f172a;
       text-decoration: none;
     }
-    button {
+    button.btn-primario {
       background: #0f172a;
       color: #ffffff;
       border-color: #0f172a;
       cursor: pointer;
-    }
-    .links-api {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-left: auto;
     }
     .alerta-erro {
       padding: 12px;
@@ -130,6 +156,15 @@
       background: #fef2f2;
       color: #991b1b;
       border-radius: 6px;
+    }
+    .alerta-aviso {
+      padding: 12px;
+      margin-bottom: 16px;
+      border: 1px solid #d97706;
+      background: #fffbeb;
+      color: #92400e;
+      border-radius: 6px;
+      font-size: 0.9rem;
     }
     .alerta-info {
       padding: 10px 12px;
@@ -142,7 +177,7 @@
     }
     .grade-dupla {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
       gap: 20px;
       margin-bottom: 24px;
     }
@@ -152,23 +187,35 @@
     .grade-dupla section.painel {
       margin-bottom: 0;
     }
+    .grafico-box {
+      position: relative;
+      height: 260px;
+      margin-bottom: 14px;
+      padding: 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      background: #ffffff;
+    }
+    .grafico-box.largo {
+      height: 300px;
+    }
     .tabela-wrap {
       overflow-x: auto;
     }
     .tabela-scroll {
-      max-height: 420px;
+      max-height: 380px;
       overflow-y: auto;
       border: 1px solid #cbd5e1;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
     caption {
       text-align: left;
-      font-size: 0.88rem;
-      margin-bottom: 8px;
+      font-size: 0.86rem;
+      margin-bottom: 6px;
       color: #475569;
     }
     th, td {
@@ -180,6 +227,7 @@
       background: #f1f5f9;
       position: sticky;
       top: 0;
+      z-index: 1;
     }
     td.num, th.num {
       text-align: right;
@@ -194,7 +242,7 @@
       border-radius: 999px;
       background: #fee2e2;
       color: #991b1b;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
     }
     .status-normal {
@@ -203,7 +251,7 @@
       border-radius: 999px;
       background: #dcfce7;
       color: #166534;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 600;
     }
     .status-neutro {
@@ -212,7 +260,17 @@
       border-radius: 999px;
       background: #e2e8f0;
       color: #334155;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
+    }
+    .badge-incompleta {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 0.72rem;
+      font-weight: 600;
     }
     a.link-uf {
       color: #1d4ed8;
@@ -222,12 +280,32 @@
     a.link-uf:hover {
       text-decoration: underline;
     }
+    .cards-orientacao {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
     footer {
-      margin-top: 16px;
-      padding-top: 12px;
+      margin-top: 20px;
+      padding-top: 14px;
       border-top: 1px solid #e2e8f0;
       font-size: 0.85rem;
       color: #475569;
+    }
+    details.dev-endpoints {
+      margin-top: 10px;
+    }
+    details.dev-endpoints summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #334155;
+    }
+    .links-api {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
     }
   </style>
 </head>
@@ -237,17 +315,31 @@
       <div>
         <h1>SUSpiro Vigilância — Monitoramento de SRAG</h1>
         <p class="subtitulo">
-          Painel principal com indicadores estaduais, distribuição etiológica/etária e série semanal com limiar sazonal.
+          Painel epidemiológico da Síndrome Respiratória Aguda Grave por semana epidemiológica, UF, faixa etária e agente etiológico.
         </p>
       </div>
       <span class="badge-escopo">
-        {% if dados.filtros.uf or dados.filtros.agente %}
-          Recorte: {{ dados.filtros.uf or 'Brasil' }} • {{ dados.filtros.agente or 'Todos os agentes' }}
-        {% else %}
-          Recorte: Brasil (27 UFs) • Todos os agentes
-        {% endif %}
+        Recorte:
+        {{ dados.filtros.uf or 'Brasil (27 UFs)' }} •
+        {{ dados.filtros.ano or 'Todos os anos' }} •
+        {{ dados.filtros.agente or 'Todos os agentes' }}
       </span>
     </header>
+
+    <nav class="abas" role="tablist" aria-label="Seções do sistema">
+      <button type="button" class="btn-aba" role="tab" id="tab-painel" aria-selected="true" aria-controls="painel-principal" onclick="alternarAba('painel-principal', this)">
+        Painel Epidemiológico
+      </button>
+      <button type="button" class="btn-aba" role="tab" id="tab-orientacao" aria-selected="false" aria-controls="painel-orientacao" onclick="alternarAba('painel-orientacao', this)">
+        Orientação, Grupos de Risco e Vacinas
+      </button>
+    </nav>
+
+    {% if dados.plano_b_ativo %}
+      <div class="alerta-aviso" role="status">
+        <strong>Modo de contingência (Plano B ativo):</strong> Banco de dados indisponível no momento. Exibindo amostra local validada do OpenDataSUS/IBGE.
+      </div>
+    {% endif %}
 
     {% if erro %}
       <div class="alerta-erro" role="alert">{{ erro }}</div>
@@ -257,148 +349,270 @@
       </div>
     {% endif %}
 
-    <section class="resumo" aria-label="Indicadores principais">
-      <div class="card">
-        <span class="card-label">Estados exibidos</span>
-        <strong class="card-valor">{{ dados.resumo_geral.total_estados }}</strong>
+    <!-- ABA 1: PAINEL EPIDEMIOLÓGICO -->
+    <div id="painel-principal" class="aba-conteudo" role="tabpanel" aria-labelledby="tab-painel">
+      <section class="resumo" aria-label="Indicadores principais">
+        <div class="card">
+          <span class="card-label">Estados exibidos</span>
+          <strong class="card-valor">{{ dados.resumo_geral.total_estados }}</strong>
+        </div>
+        <div class="card">
+          <span class="card-label">População IBGE</span>
+          <strong class="card-valor">{{ "{:,}".format(dados.resumo_geral.populacao_total).replace(",", ".") }}</strong>
+        </div>
+        <div class="card">
+          <span class="card-label">Total de casos</span>
+          <strong class="card-valor">{{ "{:,}".format(dados.resumo_geral.total_casos).replace(",", ".") }}</strong>
+        </div>
+        <div class="card">
+          <span class="card-label">Total de óbitos</span>
+          <strong class="card-valor">{{ "{:,}".format(dados.resumo_geral.total_obitos).replace(",", ".") }}</strong>
+        </div>
+        <div class="card">
+          <span class="card-label">Incidência / 100 mil</span>
+          <strong class="card-valor">{{ "%.2f"|format(dados.resumo_geral.taxa_incidencia_100k) }}</strong>
+        </div>
+        <div class="card">
+          <span class="card-label">Letalidade (%)</span>
+          <strong class="card-valor">{{ "%.2f"|format(dados.resumo_geral.taxa_letalidade_pct) }}%</strong>
+        </div>
+        <div class="card">
+          <span class="card-label">Pico semanal</span>
+          <strong class="card-valor">
+            {% if dados.resumo_serie.pico_semana is not none %}
+              SE {{ "%02d"|format(dados.resumo_serie.pico_semana) }} ({{ dados.resumo_serie.pico_casos }})
+            {% else %}
+              —
+            {% endif %}
+          </strong>
+        </div>
+        <div class="card">
+          <span class="card-label">Semanas acima do limiar</span>
+          <strong class="card-valor">
+            {% if dados.resumo_serie.limiar_comparavel %}
+              {{ dados.resumo_serie.semanas_acima_limiar }} / {{ dados.resumo_serie.total_semanas }}
+            {% else %}
+              N/A (filtrado por agente)
+            {% endif %}
+          </strong>
+        </div>
+      </section>
+
+      <form class="filtros" method="get" action="/">
+        <div class="campo">
+          <label for="filtro-uf">Unidade da Federação (UF)</label>
+          <select id="filtro-uf" name="uf">
+            <option value="">Todas as UFs (Brasil)</option>
+            {% for item_uf in dados.ufs_disponiveis %}
+              <option value="{{ item_uf.uf }}" {% if dados.filtros.uf == item_uf.uf %}selected{% endif %}>
+                {{ item_uf.uf }} — {{ item_uf.nome }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="filtro-ano">Ano Epidemiológico</label>
+          <select id="filtro-ano" name="ano">
+            <option value="">Todos os anos</option>
+            {% for ano_opt in dados.anos_disponiveis %}
+              <option value="{{ ano_opt }}" {% if dados.filtros.ano == ano_opt %}selected{% endif %}>
+                {{ ano_opt }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="filtro-agente">Agente etiológico</label>
+          <select id="filtro-agente" name="agente">
+            <option value="">Todos os agentes</option>
+            {% for ag in dados.agentes %}
+              <option value="{{ ag }}" {% if dados.filtros.agente == ag %}selected{% endif %}>
+                {{ ag }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <button type="submit" class="btn-primario">Aplicar filtros</button>
+        <a class="btn-secundario" href="/">Limpar</a>
+      </form>
+
+      <div class="grade-dupla">
+        <section class="painel" aria-labelledby="titulo-agentes">
+          <h2 id="titulo-agentes">Distribuição por Agente Etiológico</h2>
+          <div class="grafico-box">
+            <canvas id="graficoAgentes" aria-label="Gráfico de barras de casos por agente etiológico"></canvas>
+          </div>
+          <div class="tabela-wrap">
+            <table>
+              <caption>Casos, óbitos e participação por agente no recorte selecionado</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Agente</th>
+                  <th scope="col" class="num">Casos</th>
+                  <th scope="col" class="num">Óbitos</th>
+                  <th scope="col" class="num">% Casos</th>
+                  <th scope="col" class="num">Letalidade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% if dados.por_agente %}
+                  {% for item in dados.por_agente %}
+                    <tr>
+                      <td>{{ item.agente }}</td>
+                      <td class="num">{{ item.total_casos }}</td>
+                      <td class="num">{{ item.total_obitos }}</td>
+                      <td class="num">{{ "%.2f"|format(item.participacao_pct) }}%</td>
+                      <td class="num">{{ "%.2f"|format(item.taxa_letalidade_pct) }}%</td>
+                    </tr>
+                  {% endfor %}
+                {% else %}
+                  <tr><td colspan="5">Sem dados disponíveis.</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="painel" aria-labelledby="titulo-faixas">
+          <h2 id="titulo-faixas">Distribuição por Faixa Etária</h2>
+          <div class="grafico-box">
+            <canvas id="graficoFaixas" aria-label="Gráfico de barras de casos por faixa etária"></canvas>
+          </div>
+          <div class="tabela-wrap">
+            <table>
+              <caption>Perfil etário dos casos e óbitos de SRAG</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Faixa Etária</th>
+                  <th scope="col" class="num">Casos</th>
+                  <th scope="col" class="num">Óbitos</th>
+                  <th scope="col" class="num">% Casos</th>
+                  <th scope="col" class="num">Letalidade</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% if dados.por_faixa_etaria %}
+                  {% for item in dados.por_faixa_etaria %}
+                    <tr>
+                      <td>{{ item.faixa_etaria }}</td>
+                      <td class="num">{{ item.total_casos }}</td>
+                      <td class="num">{{ item.total_obitos }}</td>
+                      <td class="num">{{ "%.2f"|format(item.participacao_pct) }}%</td>
+                      <td class="num">{{ "%.2f"|format(item.taxa_letalidade_pct) }}%</td>
+                    </tr>
+                  {% endfor %}
+                {% else %}
+                  <tr><td colspan="5">Sem dados disponíveis.</td></tr>
+                {% endif %}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
-      <div class="card">
-        <span class="card-label">População IBGE</span>
-        <strong class="card-valor">{{ "{:,}".format(dados.resumo_geral.populacao_total).replace(",", ".") }}</strong>
-      </div>
-      <div class="card">
-        <span class="card-label">Total de casos</span>
-        <strong class="card-valor">{{ "{:,}".format(dados.resumo_geral.total_casos).replace(",", ".") }}</strong>
-      </div>
-      <div class="card">
-        <span class="card-label">Total de óbitos</span>
-        <strong class="card-valor">{{ "{:,}".format(dados.resumo_geral.total_obitos).replace(",", ".") }}</strong>
-      </div>
-      <div class="card">
-        <span class="card-label">Incidência / 100 mil</span>
-        <strong class="card-valor">{{ "%.2f"|format(dados.resumo_geral.taxa_incidencia_100k) }}</strong>
-      </div>
-      <div class="card">
-        <span class="card-label">Letalidade (%)</span>
-        <strong class="card-valor">{{ "%.2f"|format(dados.resumo_geral.taxa_letalidade_pct) }}%</strong>
-      </div>
-      <div class="card">
-        <span class="card-label">Pico semanal</span>
-        <strong class="card-valor">
-          {% if dados.resumo_serie.pico_semana is not none %}
-            SE {{ "%02d"|format(dados.resumo_serie.pico_semana) }} ({{ dados.resumo_serie.pico_casos }})
-          {% else %}
-            —
+
+      <section class="painel" aria-labelledby="titulo-serie">
+        <h2 id="titulo-serie">Série Semanal e Limiar Sazonal</h2>
+        <div class="alerta-info">
+          <strong>Regra de alerta sazonal:</strong> considera-se <em>Acima do esperado</em> quando os casos da semana ultrapassam o limiar calculado a partir da média das mesmas semanas epidemiológicas dos 3 anos anteriores. As semanas mais recentes estão sujeitas a atraso de notificação.
+          {% if not dados.resumo_serie.limiar_comparavel %}
+            <br><em>Nota: ao filtrar por um agente específico, o comparativo com o limiar geral de SRAG fica desativado.</em>
           {% endif %}
-        </strong>
-      </div>
-      <div class="card">
-        <span class="card-label">Semanas acima do limiar</span>
-        <strong class="card-valor">
-          {% if dados.resumo_serie.limiar_comparavel %}
-            {{ dados.resumo_serie.semanas_acima_limiar }} / {{ dados.resumo_serie.total_semanas }}
-          {% else %}
-            N/A (filtrado por agente)
-          {% endif %}
-        </strong>
-      </div>
-    </section>
+        </div>
 
-    <form class="filtros" method="get" action="/">
-      <div class="campo">
-        <label for="filtro-uf">Unidade da Federação (UF)</label>
-        <select id="filtro-uf" name="uf">
-          <option value="">Todas as UFs (Brasil)</option>
-          {% for item_uf in dados.ufs_disponiveis %}
-            <option value="{{ item_uf.uf }}" {% if dados.filtros.uf == item_uf.uf %}selected{% endif %}>
-              {{ item_uf.uf }} — {{ item_uf.nome }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="campo">
-        <label for="filtro-agente">Agente etiológico</label>
-        <select id="filtro-agente" name="agente">
-          <option value="">Todos os agentes</option>
-          {% for ag in dados.agentes %}
-            <option value="{{ ag }}" {% if dados.filtros.agente == ag %}selected{% endif %}>
-              {{ ag }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-      <button type="submit">Aplicar filtros</button>
-      <a class="btn-secundario" href="/">Limpar</a>
+        <div class="grafico-box largo">
+          <canvas id="graficoSerie" aria-label="Gráfico de linha de casos por semana epidemiológica"></canvas>
+        </div>
 
-      <div class="links-api" aria-label="Endpoints JSON da API">
-        <a class="btn-secundario" href="/api/dashboard">JSON Dashboard</a>
-        <a class="btn-secundario" href="/api/estados">JSON Estados</a>
-        <a class="btn-secundario" href="/api/serie-semanal">JSON Série</a>
-        <a class="btn-secundario" href="/api/distribuicao">JSON Distribuição</a>
-      </div>
-    </form>
-
-    <div class="grade-dupla">
-      <section class="painel" aria-labelledby="titulo-agentes">
-        <h2 id="titulo-agentes">Distribuição por Agente Etiológico</h2>
-        <div class="tabela-wrap">
+        <div class="tabela-wrap tabela-scroll">
           <table>
-            <caption>Casos, óbitos e participação por agente no recorte selecionado</caption>
+            <caption>Evolução por semana epidemiológica (SE 01 a SE 52/53)</caption>
             <thead>
               <tr>
-                <th scope="col">Agente</th>
+                <th scope="col">Semana</th>
                 <th scope="col" class="num">Casos</th>
                 <th scope="col" class="num">Óbitos</th>
-                <th scope="col" class="num">% Casos</th>
-                <th scope="col" class="num">Letalidade</th>
+                <th scope="col" class="num">Letalidade (%)</th>
+                <th scope="col" class="num">Média Base (3 anos)</th>
+                <th scope="col" class="num">Limiar Alerta</th>
+                <th scope="col">Situação</th>
               </tr>
             </thead>
             <tbody>
-              {% if dados.por_agente %}
-                {% for item in dados.por_agente %}
+              {% if dados.serie_semanal %}
+                {% for sem in dados.serie_semanal %}
                   <tr>
-                    <td>{{ item.agente }}</td>
-                    <td class="num">{{ item.total_casos }}</td>
-                    <td class="num">{{ item.total_obitos }}</td>
-                    <td class="num">{{ "%.2f"|format(item.participacao_pct) }}%</td>
-                    <td class="num">{{ "%.2f"|format(item.taxa_letalidade_pct) }}%</td>
+                    <td>
+                      SE {{ "%02d"|format(sem.semana_epidemiologica) }}
+                      {% if loop.last %}
+                        <span class="badge-incompleta" title="Semana mais recente sujeita a atraso de digitação no SIVEP-Gripe">Incompleta</span>
+                      {% endif %}
+                    </td>
+                    <td class="num">{{ sem.total_casos }}</td>
+                    <td class="num">{{ sem.total_obitos }}</td>
+                    <td class="num">{{ "%.2f"|format(sem.taxa_letalidade_pct) }}%</td>
+                    <td class="num">{{ "%.2f"|format(sem.media_3_anos) }}</td>
+                    <td class="num">{{ "%.2f"|format(sem.limiar_alerta) }}</td>
+                    <td>
+                      {% if not dados.resumo_serie.limiar_comparavel %}
+                        <span class="status-neutro">Filtro por agente</span>
+                      {% elif sem.acima_limiar %}
+                        <span class="status-alerta">Acima do esperado</span>
+                      {% else %}
+                        <span class="status-normal">Dentro do esperado</span>
+                      {% endif %}
+                    </td>
                   </tr>
                 {% endfor %}
               {% else %}
-                <tr><td colspan="5">Sem dados disponíveis.</td></tr>
+                <tr><td colspan="7">Nenhuma semana encontrada para os filtros informados.</td></tr>
               {% endif %}
             </tbody>
           </table>
         </div>
       </section>
 
-      <section class="painel" aria-labelledby="titulo-faixas">
-        <h2 id="titulo-faixas">Distribuição por Faixa Etária</h2>
+      <section class="painel" aria-labelledby="titulo-estados">
+        <h2 id="titulo-estados">Panorama por Unidade da Federação (UF)</h2>
         <div class="tabela-wrap">
           <table>
-            <caption>Perfil etário dos casos e óbitos de SRAG</caption>
+            <caption>Clique em uma UF para filtrar todos os indicadores por estado</caption>
             <thead>
               <tr>
-                <th scope="col">Faixa Etária</th>
-                <th scope="col" class="num">Casos</th>
-                <th scope="col" class="num">Óbitos</th>
-                <th scope="col" class="num">% Casos</th>
-                <th scope="col" class="num">Letalidade</th>
+                <th scope="col">UF</th>
+                <th scope="col">Estado</th>
+                <th scope="col" class="num">Ano IBGE</th>
+                <th scope="col" class="num">População IBGE</th>
+                <th scope="col" class="num">Total de Casos</th>
+                <th scope="col" class="num">Total de Óbitos</th>
+                <th scope="col" class="num">Incidência / 100 mil</th>
+                <th scope="col" class="num">Letalidade (%)</th>
               </tr>
             </thead>
             <tbody>
-              {% if dados.por_faixa_etaria %}
-                {% for item in dados.por_faixa_etaria %}
+              {% if dados.estados %}
+                {% for item in dados.estados %}
                   <tr>
-                    <td>{{ item.faixa_etaria }}</td>
+                    <td>
+                      <a class="link-uf" href="/?uf={{ item.uf }}{% if dados.filtros.ano %}&ano={{ dados.filtros.ano }}{% endif %}{% if dados.filtros.agente %}&agente={{ dados.filtros.agente }}{% endif %}">
+                        {{ item.uf }}
+                      </a>
+                    </td>
+                    <td>{{ item.nome }}</td>
+                    <td class="num">{{ item.ano_referencia }}</td>
+                    <td class="num">{{ "{:,}".format(item.populacao).replace(",", ".") }}</td>
                     <td class="num">{{ item.total_casos }}</td>
                     <td class="num">{{ item.total_obitos }}</td>
-                    <td class="num">{{ "%.2f"|format(item.participacao_pct) }}%</td>
+                    <td class="num">{{ "%.2f"|format(item.taxa_incidencia_100k) }}</td>
                     <td class="num">{{ "%.2f"|format(item.taxa_letalidade_pct) }}%</td>
                   </tr>
                 {% endfor %}
               {% else %}
-                <tr><td colspan="5">Sem dados disponíveis.</td></tr>
+                <tr>
+                  <td colspan="8">Nenhum registro encontrado para os filtros informados.</td>
+                </tr>
               {% endif %}
             </tbody>
           </table>
@@ -406,104 +620,154 @@
       </section>
     </div>
 
-    <section class="painel" aria-labelledby="titulo-serie">
-      <h2 id="titulo-serie">Série Semanal e Limiar Sazonal</h2>
-      {% if not dados.resumo_serie.limiar_comparavel %}
-        <div class="alerta-info">
-          A linha de base (<code>media_3_anos</code> e <code>limiar_alerta</code>) em <code>historico_sazonal</code> representa o total geral de SRAG por UF; ao filtrar por agente específico, o comparativo de alerta fica desativado.
-        </div>
-      {% endif %}
-      <div class="tabela-wrap tabela-scroll">
-        <table>
-          <caption>Evolução por semana epidemiológica (SE 01 a SE 52/53)</caption>
-          <thead>
-            <tr>
-              <th scope="col">Semana</th>
-              <th scope="col" class="num">Casos</th>
-              <th scope="col" class="num">Óbitos</th>
-              <th scope="col" class="num">Letalidade (%)</th>
-              <th scope="col" class="num">Média Base</th>
-              <th scope="col" class="num">Limiar Alerta</th>
-              <th scope="col">Situação</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% if dados.serie_semanal %}
-              {% for sem in dados.serie_semanal %}
-                <tr>
-                  <td>SE {{ "%02d"|format(sem.semana_epidemiologica) }}</td>
-                  <td class="num">{{ sem.total_casos }}</td>
-                  <td class="num">{{ sem.total_obitos }}</td>
-                  <td class="num">{{ "%.2f"|format(sem.taxa_letalidade_pct) }}%</td>
-                  <td class="num">{{ "%.2f"|format(sem.media_3_anos) }}</td>
-                  <td class="num">{{ "%.2f"|format(sem.limiar_alerta) }}</td>
-                  <td>
-                    {% if not dados.resumo_serie.limiar_comparavel %}
-                      <span class="status-neutro">Filtro por agente</span>
-                    {% elif sem.acima_limiar %}
-                      <span class="status-alerta">Acima do limiar</span>
-                    {% else %}
-                      <span class="status-normal">Dentro do esperado</span>
-                    {% endif %}
-                  </td>
-                </tr>
-              {% endfor %}
-            {% else %}
-              <tr><td colspan="7">Nenhuma semana encontrada para os filtros informados.</td></tr>
-            {% endif %}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <!-- ABA 2: ORIENTAÇÃO E VACINAS -->
+    <div id="painel-orientacao" class="aba-conteudo" role="tabpanel" aria-labelledby="tab-orientacao" hidden>
+      <section class="painel">
+        <h2>{{ orientacao.titulo if orientacao and orientacao.titulo else 'Orientação em Saúde: Prevenção de SRAG e Vacinação' }}</h2>
+        <p class="subtitulo">
+          {{ orientacao.subtitulo if orientacao and orientacao.subtitulo else 'Recomendações baseadas nas diretrizes do Ministério da Saúde e do Programa Nacional de Imunizações (PNI).' }}
+        </p>
 
-    <section class="painel" aria-labelledby="titulo-estados">
-      <h2 id="titulo-estados">Panorama por Unidade da Federação (UF)</h2>
-      <div class="tabela-wrap">
-        <table>
-          <caption>Clique em uma UF para filtrar todos os indicadores por estado</caption>
-          <thead>
-            <tr>
-              <th scope="col">UF</th>
-              <th scope="col">Estado</th>
-              <th scope="col" class="num">Ano IBGE</th>
-              <th scope="col" class="num">População IBGE</th>
-              <th scope="col" class="num">Total de Casos</th>
-              <th scope="col" class="num">Total de Óbitos</th>
-              <th scope="col" class="num">Incidência / 100 mil</th>
-              <th scope="col" class="num">Letalidade (%)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% if dados.estados %}
-              {% for item in dados.estados %}
-                <tr>
-                  <td>
-                    <a class="link-uf" href="/?uf={{ item.uf }}{% if dados.filtros.agente %}&agente={{ dados.filtros.agente }}{% endif %}">
-                      {{ item.uf }}
-                    </a>
-                  </td>
-                  <td>{{ item.nome }}</td>
-                  <td class="num">{{ item.ano_referencia }}</td>
-                  <td class="num">{{ "{:,}".format(item.populacao).replace(",", ".") }}</td>
-                  <td class="num">{{ item.total_casos }}</td>
-                  <td class="num">{{ item.total_obitos }}</td>
-                  <td class="num">{{ "%.2f"|format(item.taxa_incidencia_100k) }}</td>
-                  <td class="num">{{ "%.2f"|format(item.taxa_letalidade_pct) }}%</td>
-                </tr>
-              {% endfor %}
-            {% else %}
-              <tr>
-                <td colspan="8">Nenhum registro encontrado para os filtros informados.</td>
-              </tr>
-            {% endif %}
-          </tbody>
-        </table>
-      </div>
-    </section>
+        <div class="cards-orientacao">
+          {% if orientacao and orientacao.secoes %}
+            {% for secao in orientacao.secoes %}
+              <article class="card">
+                <h3>{{ secao.titulo }}</h3>
+                <ul>
+                  {% for item in secao.itens %}
+                    <li>
+                      {% if item.destaque %}<strong>{{ item.destaque }}</strong> {% endif %}{{ item.texto }}
+                    </li>
+                  {% endfor %}
+                </ul>
+              </article>
+            {% endfor %}
+          {% else %}
+            <article class="card">
+              <h3>Grupos de Maior Risco</h3>
+              <ul>
+                <li><strong>Idosos (60+ anos):</strong> maior taxa de internação e letalidade por Influenza e COVID-19.</li>
+                <li><strong>Crianças pequenas (0 a 4 anos):</strong> alta vulnerabilidade ao Vírus Sincicial Respiratório (VSR / bronquiolite).</li>
+                <li><strong>Gestantes, puérperas e imunossuprimidos:</strong> prioridade para imunização e atendimento precoce.</li>
+                <li><strong>Portadores de doenças crônicas:</strong> cardiopatias, pneumopatias, diabetes e obesidade grave.</li>
+              </ul>
+            </article>
+          {% endif %}
+        </div>
+      </section>
+    </div>
 
     <footer>
-      Fontes: OpenDataSUS (SRAG) e IBGE SIDRA (Agregado 6579). Consultas executadas exclusivamente no servidor Flask sobre registros com <code>is_teste = FALSE</code>.
+      <div>
+        <strong>Fontes dos dados:</strong> OpenDataSUS (Vigilância de SRAG — Nível C) e IBGE SIDRA (População Estimada — Agregado 6579, Nível A).
+        • <strong>Última atualização/coleta:</strong> {{ dados.data_coleta or 'Dados agregados locais' }}.
+        • Dados estritamente públicos e agregados (conformidade LGPD).
+      </div>
+
+      <details class="dev-endpoints">
+        <summary>Endpoints JSON da API (uso técnico)</summary>
+        <div class="links-api" aria-label="Endpoints JSON da API">
+          <a class="btn-secundario" href="/api/dashboard">JSON Dashboard</a>
+          <a class="btn-secundario" href="/api/estados">JSON Estados</a>
+          <a class="btn-secundario" href="/api/serie-semanal">JSON Série</a>
+          <a class="btn-secundario" href="/api/distribuicao">JSON Distribuição</a>
+        </div>
+      </details>
     </footer>
   </main>
+
+  <script>
+    function alternarAba(idAba, botaoClicado) {
+      document.querySelectorAll('.aba-conteudo').forEach(el => el.hidden = true);
+      document.querySelectorAll('.btn-aba').forEach(btn => btn.setAttribute('aria-selected', 'false'));
+      document.getElementById(idAba).hidden = false;
+      botaoClicado.setAttribute('aria-selected', 'true');
+    }
+
+    // Dados injetados pelo Flask para os gráficos
+    const dadosAgentes = {{ dados.por_agente | tojson }};
+    const dadosFaixas = {{ dados.por_faixa_etaria | tojson }};
+    const dadosSerie = {{ dados.serie_semanal | tojson }};
+    const limiarComparavel = {{ dados.resumo_serie.limiar_comparavel | tojson }};
+
+    if (dadosAgentes && dadosAgentes.length) {
+      new Chart(document.getElementById('graficoAgentes'), {
+        type: 'bar',
+        data: {
+          labels: dadosAgentes.map(d => d.agente),
+          datasets: [{
+            label: 'Casos de SRAG',
+            data: dadosAgentes.map(d => d.total_casos),
+            backgroundColor: '#1e293b',
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    if (dadosFaixas && dadosFaixas.length) {
+      new Chart(document.getElementById('graficoFaixas'), {
+        type: 'bar',
+        data: {
+          labels: dadosFaixas.map(d => d.faixa_etaria),
+          datasets: [{
+            label: 'Casos de SRAG',
+            data: dadosFaixas.map(d => d.total_casos),
+            backgroundColor: '#2563eb',
+            borderRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    if (dadosSerie && dadosSerie.length) {
+      const datasetsSerie = [
+        {
+          label: 'Casos notificados',
+          data: dadosSerie.map(d => d.total_casos),
+          borderColor: '#0f172a',
+          backgroundColor: 'rgba(15, 23, 42, 0.1)',
+          borderWidth: 2,
+          tension: 0.25,
+          fill: true
+        }
+      ];
+
+      if (limiarComparavel) {
+        datasetsSerie.push({
+          label: 'Limiar de alerta sazonal',
+          data: dadosSerie.map(d => d.limiar_alerta),
+          borderColor: '#dc2626',
+          borderDash: [6, 4],
+          borderWidth: 2,
+          pointRadius: 0,
+          fill: false
+        });
+      }
+
+      new Chart(document.getElementById('graficoSerie'), {
+        type: 'line',
+        data: {
+          labels: dadosSerie.map(d => 'SE ' + String(d.semana_epidemiologica).padStart(2, '0')),
+          datasets: datasetsSerie
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false }
+        }
+      });
+    }
+  </script>
 </body>
 </html>

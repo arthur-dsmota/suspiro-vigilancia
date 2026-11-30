@@ -159,21 +159,50 @@ def test_processar_srag_agregacao_e_lgpd(tmp_path: Path) -> None:
     assert all(r["ano"] == 2024 for r in registros)
 
 
-def test_preparar_dados_banco() -> None:
-    populacao_uf = carregar_populacao_ibge(IBGE_JSON, ano_referencia="2024")
+def test_preparar_dados_banco(tmp_path: Path) -> None:
+    populacao_uf = carregar_populacao_ibge(IBGE_JSON)
     estados = preparar_dados_estados(populacao_uf)
     assert len(estados) == 27
     sp = next(item for item in estados if item[0] == "SP")
-    assert sp == ("SP", "São Paulo", 45973194, 2024, "IBGE SIDRA Agregado 6579")
+    assert sp[:5] == ("SP", "São Paulo", 46179008, 2026, "IBGE SIDRA Agregado 6579")
+    series_sp = json.loads(sp[5])
+    assert series_sp == {"2024": 45973194, "2025": 46081801, "2026": 46179008}
 
-    series = [
+    # Histórico sazonal com um único ano (média móvel de 3 semanas)
+    series_1_ano = [
         {"uf": "SP", "semana_epidemiologica": 1, "total_casos": 10},
         {"uf": "SP", "semana_epidemiologica": 2, "total_casos": 20},
         {"uf": "SP", "semana_epidemiologica": 3, "total_casos": 30},
     ]
-    historico = calcular_historico_sazonal(series)
+    historico = calcular_historico_sazonal(series_1_ano)
     assert len(historico) == 3
     assert historico[0][:3] == ("SP", 1, 15.0)
     assert historico[1][:3] == ("SP", 2, 20.0)
     assert historico[2][:3] == ("SP", 3, 25.0)
     assert all(item[3] >= item[2] for item in historico)
+
+    # Histórico sazonal com múltiplos anos (média entre anos da mesma semana)
+    series_multi = [
+        {"ano": 2024, "uf": "SP", "semana_epidemiologica": 1, "total_casos": 10},
+        {"ano": 2025, "uf": "SP", "semana_epidemiologica": 1, "total_casos": 20},
+        {"ano": 2026, "uf": "SP", "semana_epidemiologica": 1, "total_casos": 30},
+    ]
+    historico_multi = calcular_historico_sazonal(series_multi)
+    assert len(historico_multi) == 1
+    assert historico_multi[0][:3] == ("SP", 1, 20.0)
+
+    # Processamento de diretório com múltiplos CSVs (ex.: INFLUD24 + INFLUD25)
+    pasta_raw = tmp_path / "raw"
+    pasta_raw.mkdir()
+    _criar_csv_ficticio(pasta_raw / "INFLUD24-teste.csv")
+    _criar_csv_ficticio(pasta_raw / "INFLUD25-teste.csv")
+    resumo_multi = processar_srag(
+        csv_path=pasta_raw,
+        ibge_json_path=IBGE_JSON,
+        output_path=tmp_path / "srag_multi.json",
+        chunksize=4,
+    )
+    assert resumo_multi["metadados"]["anos_processados"] == [2024, 2025]
+    assert resumo_multi["resumo_geral"]["total_casos"] == 20
+    anos_nos_registros = {r["ano"] for r in resumo_multi["registros_agregados"]}
+    assert anos_nos_registros == {2024, 2025}

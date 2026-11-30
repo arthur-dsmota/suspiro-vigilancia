@@ -33,30 +33,41 @@ FONTE_IBGE_PADRAO = "IBGE SIDRA Agregado 6579"
 def calcular_historico_sazonal(
     series_uf_semana: list[dict[str, Any]],
 ) -> list[tuple[str, int, float, float]]:
-    """Calcula a linha de base sazonal (proxy média móvel e limiar de alerta) por UF e semana."""
-    casos_por_uf: dict[str, dict[int, int]] = defaultdict(dict)
+    """Calcula a linha de base sazonal (média entre anos ou média móvel) por UF e semana."""
+    anos_distintos = {
+        int(item["ano"]) for item in series_uf_semana if item.get("ano") is not None
+    }
+    casos_por_uf_sem: dict[str, dict[int, list[int]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for item in series_uf_semana:
         uf = str(item["uf"])
         sem = int(item["semana_epidemiologica"])
-        casos_por_uf[uf][sem] = int(item["total_casos"])
+        casos_por_uf_sem[uf][sem].append(int(item["total_casos"]))
 
     linhas: list[tuple[str, int, float, float]] = []
-    for uf in sorted(casos_por_uf.keys()):
-        mapa_semanas = casos_por_uf[uf]
-        valores = list(mapa_semanas.values())
-        media_uf = sum(valores) / len(valores) if valores else 0.0
+    for uf in sorted(casos_por_uf_sem.keys()):
+        mapa_semanas = casos_por_uf_sem[uf]
+        todos_valores = [v for lista in mapa_semanas.values() for v in lista]
+        media_uf = sum(todos_valores) / len(todos_valores) if todos_valores else 0.0
         variancia = (
-            sum((v - media_uf) ** 2 for v in valores) / len(valores) if valores else 0.0
+            sum((v - media_uf) ** 2 for v in todos_valores) / len(todos_valores)
+            if todos_valores
+            else 0.0
         )
         desvio_uf = math.sqrt(variancia)
 
         for sem in sorted(mapa_semanas.keys()):
-            janela = [
-                mapa_semanas[s]
-                for s in (sem - 1, sem, sem + 1)
-                if s in mapa_semanas
-            ]
-            media_base = round(sum(janela) / len(janela), 2) if janela else 0.0
+            if len(anos_distintos) > 1:
+                valores_sem = mapa_semanas[sem]
+                media_base = round(sum(valores_sem) / len(valores_sem), 2)
+            else:
+                janela = [
+                    mapa_semanas[s][0]
+                    for s in (sem - 1, sem, sem + 1)
+                    if s in mapa_semanas and mapa_semanas[s]
+                ]
+                media_base = round(sum(janela) / len(janela), 2) if janela else 0.0
             limiar = round(media_base + 1.5 * desvio_uf, 2)
             linhas.append((uf, sem, media_base, limiar))
 
@@ -66,8 +77,8 @@ def calcular_historico_sazonal(
 def preparar_dados_estados(
     populacao_uf: dict[str, dict[str, Any]],
     fonte_coleta: str = FONTE_IBGE_PADRAO,
-) -> list[tuple[str, str, int, int, str]]:
-    """Prepara os registros da tabela estados a partir do JSON do IBGE."""
+) -> list[tuple[str, str, int, int, str, str]]:
+    """Prepara os registros da tabela estados incluindo a série completa do IBGE."""
     return [
         (
             uf,
@@ -75,6 +86,7 @@ def preparar_dados_estados(
             int(info["populacao"]),
             int(info["ano_populacao"]),
             fonte_coleta,
+            json.dumps(info.get("series", {str(info["ano_populacao"]): int(info["populacao"])})),
         )
         for uf, info in sorted(populacao_uf.items())
     ]
@@ -82,16 +94,19 @@ def preparar_dados_estados(
 
 def _upsert_estados(
     conn: Connection,
-    linhas_estados: list[tuple[str, str, int, int, str]],
+    linhas_estados: list[tuple[str, str, int, int, str, str]],
 ) -> int:
     sql = """
-        INSERT INTO estados (uf, nome, populacao, ano_referencia, fonte_coleta)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO estados (
+            uf, nome, populacao, ano_referencia, fonte_coleta, populacao_series
+        )
+        VALUES (%s, %s, %s, %s, %s, %s::jsonb)
         ON CONFLICT (uf) DO UPDATE SET
             nome = EXCLUDED.nome,
             populacao = EXCLUDED.populacao,
             ano_referencia = EXCLUDED.ano_referencia,
-            fonte_coleta = EXCLUDED.fonte_coleta
+            fonte_coleta = EXCLUDED.fonte_coleta,
+            populacao_series = EXCLUDED.populacao_series
     """
     with conn.cursor() as cur:
         cur.executemany(sql, linhas_estados)
@@ -223,7 +238,7 @@ def popular_banco(
     resumo_json_path: str | Path,
     ibge_json_path: str | Path,
     env_path: str | Path | None = None,
-    ano_referencia: str = "2024",
+    ano_referencia: str | None = None,
 ) -> dict[str, int]:
     """Lê data/srag_resumo.json e populacao_ibge.json e popula o PostgreSQL."""
     resumo = json.loads(Path(resumo_json_path).read_text(encoding="utf-8"))
@@ -275,8 +290,8 @@ def main() -> None:
     parser.add_argument(
         "--ano",
         type=str,
-        default="2024",
-        help="Ano de referência da população IBGE",
+        default=None,
+        help="Ano de referência padrão da população IBGE (padrão: mais recente disponível)",
     )
     args = parser.parse_args()
 

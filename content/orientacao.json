@@ -1,0 +1,68 @@
+{
+  "titulo": "Orientação em Saúde: Prevenção de SRAG e Vacinação",
+  "subtitulo": "Recomendações baseadas nas diretrizes do Ministério da Saúde e do Programa Nacional de Imunizações (PNI).",
+  "secoes": [
+    {
+      "id": "grupos_risco",
+      "titulo": "Grupos de Maior Risco",
+      "itens": [
+        {
+          "destaque": "Idosos (60+ anos):",
+          "texto": "maior taxa de internação e letalidade por Influenza e COVID-19."
+        },
+        {
+          "destaque": "Crianças pequenas (0 a 4 anos):",
+          "texto": "alta vulnerabilidade ao Vírus Sincicial Respiratório (VSR / bronquiolite)."
+        },
+        {
+          "destaque": "Gestantes, puérperas e imunossuprimidos:",
+          "texto": "prioridade para imunização e atendimento precoce."
+        },
+        {
+          "destaque": "Portadores de doenças crônicas:",
+          "texto": "cardiopatias, pneumopatias, diabetes e obesidade grave."
+        }
+      ]
+    },
+    {
+      "id": "calendario_vacinas",
+      "titulo": "Calendário Sazonal e Vacinas (SUS)",
+      "itens": [
+        {
+          "destaque": "Outono / Inverno (Abril a Agosto):",
+          "texto": "pico sazonal de circulação viral; campanha nacional contra Influenza nas UBS."
+        },
+        {
+          "destaque": "COVID-19:",
+          "texto": "doses de reforço periódicas recomendadas para grupos prioritários conforme esquema vigente do PNI."
+        },
+        {
+          "destaque": "Prevenção ao VSR:",
+          "texto": "imunização materna e anticorpo monoclonal conforme protocolos do SUS para bebês prematuros e lactentes de risco."
+        }
+      ]
+    },
+    {
+      "id": "sinais_alerta",
+      "titulo": "Sinais de Alerta (Procure uma UPA/UBS)",
+      "itens": [
+        {
+          "destaque": "",
+          "texto": "Falta de ar, cansaço ao falar ou respiração rápida."
+        },
+        {
+          "destaque": "",
+          "texto": "Queda de saturação de oxigênio (< 95%) ou lábios/extremidades arroxeadas."
+        },
+        {
+          "destaque": "",
+          "texto": "Febre persistente por mais de 72 horas ou piora após melhora inicial."
+        },
+        {
+          "destaque": "Em crianças:",
+          "texto": "tiragem intercostal (afundamento das costelas ao respirar) e recusa alimentar."
+        }
+      ]
+    }
+  ]
+}

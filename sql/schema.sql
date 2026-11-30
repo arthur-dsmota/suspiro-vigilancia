@@ -5,8 +5,12 @@ CREATE TABLE IF NOT EXISTS estados (
     nome VARCHAR(100) NOT NULL,
     populacao BIGINT NOT NULL CHECK (populacao > 0),
     ano_referencia INTEGER NOT NULL,
-    fonte_coleta VARCHAR(150) NOT NULL
+    fonte_coleta VARCHAR(150) NOT NULL,
+    populacao_series JSONB
 );
+
+ALTER TABLE estados
+    ADD COLUMN IF NOT EXISTS populacao_series JSONB;
 
 CREATE TABLE IF NOT EXISTS agentes_etiologicos (
     id SERIAL PRIMARY KEY,
