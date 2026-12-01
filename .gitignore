@@ -2,3 +2,4 @@
 .env
 raw/
 \n.env
+\n__pycache__/\n*.pyc

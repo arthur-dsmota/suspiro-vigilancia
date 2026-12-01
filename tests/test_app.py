@@ -162,7 +162,15 @@ def test_api_estados_e_pagina_principal() -> None:
     assert "Grupos de Maior Risco" in html
     assert "Calendário Sazonal e Vacinas (SUS)" in html
     assert "Sinais de Alerta (Procure uma UPA/UBS)" in html
+    assert 'id="tab-sobre"' in html
+    assert 'id="painel-sobre"' in html
+    assert "Sobre os dados" in html
+    assert "Fontes Oficiais e Níveis" in html
+    assert "Data da Última Atualização" in html
+    assert "Banco PostgreSQL ativo" in html
+    assert "Avisos de Uso e Privacidade (LGPD)" in html
     assert "Modo de contingência" not in html
+    assert "Modo de Contingência Plano B" not in html
 
     resp_health = client.get("/api/health")
     assert resp_health.status_code == 200
@@ -280,6 +288,8 @@ def test_plano_b_contingencia_json(tmp_path: Path) -> None:
     assert resp_html.status_code == 200
     html = resp_html.get_data(as_text=True)
     assert "Modo de contingência (Plano B ativo)" in html
+    assert "Modo de Contingência Plano B" in html
+    assert "Banco PostgreSQL ativo" not in html
     assert "Grupos de Maior Risco" in html
 
     resp_dash = client.get("/api/dashboard?ano=2025&uf=rj")

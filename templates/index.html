@@ -69,6 +69,7 @@
     /* Navegação por Abas */
     nav.abas {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       margin-bottom: 20px;
       border-bottom: 1px solid #cbd5e1;
@@ -272,15 +273,28 @@
       font-size: 0.72rem;
       font-weight: 600;
     }
-    a.link-uf {
+    a.link-uf,
+    a.link-fonte {
       color: #1d4ed8;
       font-weight: 600;
       text-decoration: none;
     }
-    a.link-uf:hover {
+    a.link-uf:hover,
+    a.link-fonte:hover {
       text-decoration: underline;
     }
-    .cards-orientacao {
+    a.link-fonte,
+    .card code {
+      overflow-wrap: anywhere;
+    }
+    .card code {
+      font-size: 0.84em;
+      background: #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .cards-orientacao,
+    .cards-sobre {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
       gap: 16px;
@@ -332,6 +346,9 @@
       </button>
       <button type="button" class="btn-aba" role="tab" id="tab-orientacao" aria-selected="false" aria-controls="painel-orientacao" onclick="alternarAba('painel-orientacao', this)">
         Orientação, Grupos de Risco e Vacinas
+      </button>
+      <button type="button" class="btn-aba" role="tab" id="tab-sobre" aria-selected="false" aria-controls="painel-sobre" onclick="alternarAba('painel-sobre', this)">
+        Sobre os dados
       </button>
     </nav>
 
@@ -653,6 +670,86 @@
               </ul>
             </article>
           {% endif %}
+        </div>
+      </section>
+    </div>
+
+    <!-- ABA 3: SOBRE OS DADOS -->
+    <div id="painel-sobre" class="aba-conteudo" role="tabpanel" aria-labelledby="tab-sobre" hidden>
+      <section class="painel" aria-labelledby="titulo-sobre">
+        <h2 id="titulo-sobre">Sobre os Dados, Metodologia e Privacidade</h2>
+        <p class="subtitulo">
+          Transparência sobre fontes oficiais, parâmetros de consulta, atualização do painel e conformidade com a LGPD.
+        </p>
+
+        <div class="cards-sobre">
+          <article class="card">
+            <h3>Fontes Oficiais e Níveis</h3>
+            <ul>
+              <li>
+                <strong>OpenDataSUS (Vigilância de SRAG — Nível C):</strong>
+                dados de notificações de Síndrome Respiratória Aguda Grave (SIVEP-Gripe) obtidos no
+                <a class="link-fonte" href="https://opendatasus.saude.gov.br/" target="_blank" rel="noopener noreferrer">OpenDataSUS</a>
+                e no
+                <a class="link-fonte" href="https://dadosabertos.saude.gov.br/" target="_blank" rel="noopener noreferrer">Portal de Dados Abertos do SUS</a>.
+                Processados em blocos (<code>chunksize=50000</code>) utilizando apenas os campos agregáveis:
+                <code>SEM_NOT</code> (semana epidemiológica), <code>SG_UF_NOT</code> (UF), <code>NU_IDADE_N</code> e <code>TP_IDADE</code> (faixa etária),
+                <code>CLASSI_FIN</code>, <code>PCR_VSR</code> e <code>AN_VSR</code> (agente etiológico) e <code>EVOLUCAO</code> (desfecho).
+              </li>
+              <li>
+                <strong>API Agregados IBGE SIDRA (Tabela 6579 — População Estimada, Nível A):</strong>
+                consulta oficial via
+                <a class="link-fonte" href="https://servicodados.ibge.gov.br/api/v3/agregados/6579/periodos/2024|2025|2026/variaveis/9324?localidades=N3[all]" target="_blank" rel="noopener noreferrer">API de Agregados do IBGE</a>
+                (<a class="link-fonte" href="https://sidra.ibge.gov.br/tabela/6579" target="_blank" rel="noopener noreferrer">SIDRA Tabela 6579</a>).
+                Parâmetros utilizados: <code>agregados/6579</code> (Estimativas de População), <code>periodos/2024|2025|2026</code> (anos da série),
+                <code>variaveis/9324</code> (população residente estimada, em pessoas) e <code>localidades=N3[all]</code> (todas as 27 Unidades da Federação).
+              </li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h3>Data da Última Atualização</h3>
+            <ul>
+              <li>
+                <strong>Última coleta registrada:</strong>
+                {{ dados.data_coleta or 'Não disponível no momento' }}
+              </li>
+              <li>
+                <strong>Status atual da conexão:</strong>
+                {% if dados.plano_b_ativo %}
+                  <span class="status-alerta">Modo de Contingência Plano B</span>
+                  (banco PostgreSQL indisponível; exibindo resumo local validado em JSON).
+                {% elif erro %}
+                  <span class="status-alerta">Banco PostgreSQL indisponível</span>
+                  (sem dados de contingência disponíveis).
+                {% else %}
+                  <span class="status-normal">Banco PostgreSQL ativo</span>
+                  (consultas em tempo real sobre os dados agregados armazenados).
+                {% endif %}
+              </li>
+            </ul>
+          </article>
+
+          <article class="card">
+            <h3>Avisos de Uso e Privacidade (LGPD)</h3>
+            <ul>
+              <li>
+                <strong>Dados estritamente públicos e agregados:</strong>
+                em conformidade com a LGPD, o painel não armazena nem exibe dados pessoais, identificação individual ou recorte municipal
+                (colunas como notificação, data de nascimento, município, unidade de saúde e CPF são descartadas no ETL; a agregação ocorre exclusivamente por UF).
+              </li>
+              <li>
+                <strong>Atraso de notificação (oportunidade):</strong>
+                as semanas epidemiológicas mais recentes estão sujeitas a atraso natural entre o atendimento e a digitação no SIVEP-Gripe,
+                podendo apresentar números parciais (sinalizados como <em>Incompleta</em>).
+              </li>
+              <li>
+                <strong>Finalidade informativa e educacional:</strong>
+                este sistema acadêmico tem caráter informativo e educacional, não substituindo boletins epidemiológicos oficiais do Ministério da Saúde,
+                diagnóstico clínico ou atendimento médico. Em emergência, ligue <strong>192 (SAMU)</strong>.
+              </li>
+            </ul>
+          </article>
         </div>
       </section>
     </div>
