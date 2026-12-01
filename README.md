@@ -1,5 +1,6 @@
 ﻿# SUSpiro Vigilância — Monitoramento de SRAG
 **Aplicação online:** [https://suspiro-vigilancia.onrender.com]
+
 Aplicação web para análise e monitoramento epidemiológico de Síndrome Respiratória Aguda Grave (SRAG) no Brasil, cruzando notificações públicas do OpenDataSUS com estimativas populacionais do IBGE em PostgreSQL (Supabase).
 
 - **Dupla:** Arthur Mota e João Roberto Monteiro — Programação Web, sistema nº 2 do enunciado (docs/atividade.pdf)
