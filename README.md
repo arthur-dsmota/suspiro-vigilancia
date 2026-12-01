@@ -3,7 +3,7 @@
 
 Aplicação web para análise e monitoramento epidemiológico de Síndrome Respiratória Aguda Grave (SRAG) no Brasil, cruzando notificações públicas do OpenDataSUS com estimativas populacionais do IBGE em PostgreSQL (Supabase).
 
-- **Dupla:** Arthur Mota e João Roberto Monteiro — Programação Web, sistema nº 2 do enunciado (docs/atividade.pdf)
+- **Dupla:** Arthur Mota e João Roberto Monteiro — Programação Web, sistema SUSpiro
 > Projeto acadêmico. **Não é um serviço oficial do SUS ou do Ministério da Saúde.** Informativo: não substitui atendimento de saúde, não faz diagnóstico nem agendamento. Em emergência, ligue **192 (SAMU)**.
 ---
 
